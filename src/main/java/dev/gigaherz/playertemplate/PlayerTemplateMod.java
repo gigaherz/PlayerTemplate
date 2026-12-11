@@ -4,14 +4,19 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -49,27 +54,29 @@ public class PlayerTemplateMod
         TemplateConfig.load();
     }
 
-    private static final SuggestionProvider<CommandSourceStack> SUGGEST_TEMPLATES = (ctx, builder) -> {
+    private static final SuggestionProvider<CommandSourceStack>
+            SUGGEST_TEMPLATES = SuggestionProviders.serverOnly((server, context, builder) -> {
         var keys = TemplateConfig.itemSetNames();
-        return SharedSuggestionProvider.suggest(keys, builder);
-    };
-    private static final SuggestionProvider<CommandSourceStack> SUGGEST_TEMPLATES_DEFAULT = (ctx, builder) -> {
+        return SuggestionContext.suggest(keys, builder);
+    });
+    private static final SuggestionProvider<CommandSourceStack>
+            SUGGEST_TEMPLATES_DEFAULT = SuggestionProviders.serverOnly((server, context, builder) -> {
         var keys = new HashSet<>(TemplateConfig.itemSetNames());
         keys.add("default");
-        return SharedSuggestionProvider.suggest(keys, builder);
-    };
+        return SuggestionContext.suggest(keys, builder);
+    });
     private void command(RegisterCommandsEvent event)
     {
         event.getDispatcher().register(
                 LiteralArgumentBuilder.<CommandSourceStack>literal("playertemplate")
-                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)) //permission
+                        .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)) //permission
                         .then(Commands.literal("give")
                                 .then(Commands.argument("players", EntityArgument.players())
-                                        .then(Commands.argument("template", StringArgumentType.word())
+                                        .then(Commands.argument("template", StringArgument.word())
                                                 .suggests(SUGGEST_TEMPLATES)
                                                 .executes(ctx -> doApplyCommand(ctx,
                                                         EntityArgument.getPlayers(ctx, "players"),
-                                                        StringArgumentType.getString(ctx, "template"),
+                                                        StringArgument.getString(ctx, "template"),
                                                         false)))
                                         .executes(ctx -> doApplyCommand(ctx,
                                                 EntityArgument.getPlayers(ctx, "players"),
@@ -77,11 +84,11 @@ public class PlayerTemplateMod
                                                 false))))
                         .then(Commands.literal("replace")
                                 .then(Commands.argument("players", EntityArgument.players())
-                                        .then(Commands.argument("template", StringArgumentType.word())
+                                        .then(Commands.argument("template", StringArgument.word())
                                                 .suggests(SUGGEST_TEMPLATES)
                                                 .executes(ctx -> doApplyCommand(ctx,
                                                         EntityArgument.getPlayers(ctx, "players"),
-                                                        StringArgumentType.getString(ctx, "template"),
+                                                        StringArgument.getString(ctx, "template"),
                                                         true)))
                                         .executes(ctx -> doApplyCommand(ctx,
                                                 EntityArgument.getPlayers(ctx, "players"),
@@ -89,19 +96,19 @@ public class PlayerTemplateMod
                                                 true))))
                         .then(Commands.literal("reload").executes(this::doReloadCommand))
                         .then(Commands.literal("save")
-                                .then(Commands.argument("template", StringArgumentType.word())
+                                .then(Commands.argument("template", StringArgument.word())
                                         .suggests(SUGGEST_TEMPLATES_DEFAULT)
                                         .executes(ctx -> doSaveCommand(ctx,
                                                 ctx.getSource().getPlayerOrException(),
-                                                StringArgumentType.getString(ctx, "template"))))
+                                                StringArgument.getString(ctx, "template"))))
                                 .executes(ctx -> doSaveCommand(ctx,
                                         ctx.getSource().getPlayerOrException(),
                                         "default")))
                         .then(Commands.literal("remove")
-                                .then(Commands.argument("template", StringArgumentType.word())
+                                .then(Commands.argument("template", StringArgument.word())
                                         .suggests(SUGGEST_TEMPLATES)
                                         .executes(ctx -> doRemoveCommand(ctx,
-                                                StringArgumentType.getString(ctx, "template"))))));
+                                                StringArgument.getString(ctx, "template"))))));
     }
 
     private int doRemoveCommand(CommandContext<CommandSourceStack> ctx, String template)
